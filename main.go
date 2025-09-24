@@ -36,6 +36,7 @@ import (
 
 	api "github.com/pravega/zookeeper-operator/api/v1beta1"
 	"github.com/pravega/zookeeper-operator/controllers"
+	"github.com/pravega/zookeeper-operator/controllers/autodetect"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -126,11 +127,27 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Fetch k8s api credentials and detect platform
+	restConfig := ctrl.GetConfigOrDie()
+
+	autodetect, err := autodetect.New(restConfig)
+	if err != nil {
+		log.Error(err, "failed to setup auto-detect routine")
+		os.Exit(1)
+	}
+
+	isOpenShift, err := autodetect.IsOpenshift()
+	if err != nil {
+		log.Error(err, "unable to detect the platform")
+		os.Exit(1)
+	}
+
 	if err = (&controllers.ZookeeperClusterReconciler{
-		Client:   mgr.GetClient(),
-		Log:      ctrl.Log.WithName("controllers").WithName("ZookeeperCluster"),
-		Scheme:   mgr.GetScheme(),
-		ZkClient: new(zkClient.DefaultZookeeperClient),
+		Client:      mgr.GetClient(),
+		Log:         ctrl.Log.WithName("controllers").WithName("ZookeeperCluster"),
+		Scheme:      mgr.GetScheme(),
+		IsOpenShift: isOpenShift,
+		ZkClient:    new(zkClient.DefaultZookeeperClient),
 	}).SetupWithManager(mgr); err != nil {
 		log.Error(err, "unable to create controller", "controller", "ZookeeperCluster")
 		os.Exit(1)
